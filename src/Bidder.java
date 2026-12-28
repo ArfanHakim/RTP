@@ -17,7 +17,7 @@ public class Bidder implements Runnable {
         return name;
     }
 
-    @Override
+    /*@Override
     public void run() {
         for (int i = 0; i < numberOfBids; i++) {
             if (!auction.isOpen()) {
@@ -35,5 +35,33 @@ public class Bidder implements Runnable {
             }
         }
         System.out.println(name + " selesai bida.");
+    }*/
+    @Override
+    public void run() {
+        while (auction.isOpen()) {
+            try {
+                // Wait for a random interval before bidding
+                Thread.sleep(1000 + random.nextInt(4000));
+
+                // Check again in case the auction closed during the delay
+                if (!auction.isOpen()) {
+                    break;
+                }
+
+                // Generate a bid higher than the current highest bid
+                double amount = auction.getHighestBid()
+                        + 10 + random.nextInt(40);
+
+                // Attempt to place the bid
+                auction.placeBid(name, amount);
+
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                System.out.println(name + " interrupted.");
+                return;
+            }
+        }
+
+        System.out.println(name + " stopped: auction closed.");
     }
 }

@@ -12,10 +12,12 @@ public class LivenessDemo {
 
         Lock lockA = new ReentrantLock();
         Lock lockB = new ReentrantLock();
+
         CountDownLatch ready = new CountDownLatch(2);
 
         Thread t1 = new Thread(() -> {
             lockA.lock();
+
             try {
                 System.out.println("Thread 1 holds Lock A");
                 ready.countDown();
@@ -26,16 +28,13 @@ public class LivenessDemo {
 
                 try {
                     System.out.println("Thread 1 completed");
-                }
-                finally {
+                } finally {
                     lockB.unlock();
                 }
 
-            }
-            catch (InterruptedException e) {
+            } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            }
-            finally {
+            } finally {
                 lockA.unlock();
             }
         });
@@ -53,22 +52,19 @@ public class LivenessDemo {
 
                 try {
                     System.out.println("Thread 2 completed");
-                }
-                finally {
+                } finally {
                     lockA.unlock();
                 }
 
-            }
-            catch (InterruptedException e) {
+            } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            }
-            finally {
+            } finally {
                 lockB.unlock();
             }
         });
 
-        // Daemon threads prevent the demo from keeping the application alive forever.
-
+        // Daemon threads prevent the demo from
+        // keeping the application alive forever.
         t1.setDaemon(true);
         t2.setDaemon(true);
 
@@ -78,35 +74,38 @@ public class LivenessDemo {
 
     // DEMO 2: STARVATION
     static void runStarvationDemo() {
+
         System.out.println("\n===== STARVATION DEMO =====");
 
         Lock sharedLock = new ReentrantLock(false);
 
         Thread greedyThread = new Thread(() -> {
+
             for (int i = 0; i < 100; i++) {
+
                 sharedLock.lock();
 
                 try {
                     System.out.println(
                             "Greedy thread accessing resource"
                     );
-                }
-                finally {
+                } finally {
                     sharedLock.unlock();
                 }
             }
         });
 
         Thread waitingThread = new Thread(() -> {
+
             for (int i = 0; i < 10; i++) {
+
                 sharedLock.lock();
 
                 try {
                     System.out.println(
                             "Waiting thread accessing resource"
                     );
-                }
-                finally {
+                } finally {
                     sharedLock.unlock();
                 }
             }
@@ -120,28 +119,36 @@ public class LivenessDemo {
     static void runLivelockDemo() {
 
         System.out.println("\n===== LIVELOCK DEMO =====");
+
         final int attempts = 5;
 
         Thread t1 = new Thread(() -> {
+
             for (int i = 0; i < attempts; i++) {
+
                 System.out.println(
                         "Thread 1 detects conflict and backs off"
                 );
 
                 Thread.yield();
             }
+
             System.out.println(
                     "Thread 1 stopped retrying"
             );
         });
 
         Thread t2 = new Thread(() -> {
+
             for (int i = 0; i < attempts; i++) {
+
                 System.out.println(
                         "Thread 2 detects conflict and backs off"
                 );
+
                 Thread.yield();
             }
+
             System.out.println(
                     "Thread 2 stopped retrying"
             );

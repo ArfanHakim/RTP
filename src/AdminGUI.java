@@ -15,6 +15,7 @@ public class AdminGUI extends JFrame {
 
     private JTextArea historyArea;
     private JButton closeAuctionButton;
+    private JButton parallelAnalysisButton;
 
     private final Color NAVY = new Color(23, 37, 84);
     private final Color BLUE = new Color(37, 99, 235);
@@ -327,7 +328,22 @@ public class AdminGUI extends JFrame {
 
         closeAuctionButton.addActionListener(e -> closeAuction());
 
-        bottom.add(closeAuctionButton, BorderLayout.CENTER);
+        parallelAnalysisButton = new JButton("RUN PARALLEL ANALYSIS");
+        parallelAnalysisButton.setFont(new Font("Segoe UI", Font.BOLD, 16));
+        parallelAnalysisButton.setForeground(Color.WHITE);
+        parallelAnalysisButton.setBackground(BLUE);
+        parallelAnalysisButton.setFocusPainted(false);
+        parallelAnalysisButton.setBorder(new EmptyBorder(14, 15, 14, 15));
+        parallelAnalysisButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        parallelAnalysisButton.addActionListener(e -> runParallelAnalysis());
+        // Keep this button enabled even after the auction closes.
+
+        JPanel buttonPanel = new JPanel(new GridLayout(1, 2, 12, 0));
+        buttonPanel.setBackground(LIGHT_BACKGROUND);
+        buttonPanel.add(closeAuctionButton);
+        buttonPanel.add(parallelAnalysisButton);
+
+        bottom.add(buttonPanel, BorderLayout.CENTER);
 
         return bottom;
     }
@@ -373,6 +389,37 @@ public class AdminGUI extends JFrame {
                     JOptionPane.INFORMATION_MESSAGE
             );
         }
+    }
+
+    private void runParallelAnalysis() {
+
+        System.out.println("\n===== PARALLEL STREAM ANALYSIS =====");
+
+        System.out.println("Total Bid Value: RM " +
+                auction.calculateTotalBidValueParallel());
+
+        System.out.println("Average Bid: RM " +
+                auction.calculateAverageBidParallel());
+
+        System.out.println("Bids Per Bidder: " +
+                auction.countBidsPerBidderParallel());
+
+        Bid highest = auction.findHighestBidParallel();
+
+        if (highest != null) {
+            highest.displayBid();
+        } else {
+            System.out.println("No bids available to analyse.");
+        }
+
+        auction.compareStreamPerformance();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "Parallel stream analysis completed.\nCheck the Java console for the results.",
+                "Analysis Complete",
+                JOptionPane.INFORMATION_MESSAGE
+        );
     }
 
     private void refreshDashboard() {

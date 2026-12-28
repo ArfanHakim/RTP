@@ -362,25 +362,40 @@ public class BidderGUI extends JFrame {
             return;
         }
 
-        Thread bidder1 = new Thread(
-                new Bidder("BIDDER001", auction, 5)
-        );
+        final int bidderCount = 100;
+        Thread[] bidders = new Thread[bidderCount];
 
-        Thread bidder2 = new Thread(
-                new Bidder("BIDDER002", auction, 5)
-        );
+        for (int i = 0; i < bidderCount; i++) {
+            String name = String.format("BIDDER%03d", i + 1);
+            bidders[i] = new Thread(new Bidder(name, auction, 5));
 
-        Thread bidder3 = new Thread(
-                new Bidder("BIDDER003", auction, 5)
-        );
+            if (i < 10) {
+                bidders[i].setPriority(Thread.MAX_PRIORITY);
+            }
+            else {
+                bidders[i].setPriority(Thread.MIN_PRIORITY);
+            }
 
-        bidder1.start();
-        bidder2.start();
-        bidder3.start();
+            bidders[i].start();
+        }
+
+        new Thread(() -> {
+            try {
+                for (Thread bidder : bidders) {
+                    bidder.join();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
+                    this,
+                    "Demo finished. Leader: " + auction.getHighestBidder()));
+        }).start();
 
         JOptionPane.showMessageDialog(
                 this,
-                "Three demo bidders have started!",
+                bidderCount + " demo bidders have started!",
                 "Demo Started",
                 JOptionPane.INFORMATION_MESSAGE
         );
