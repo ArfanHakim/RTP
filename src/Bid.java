@@ -1,9 +1,9 @@
 import java.time.LocalDateTime;
 
 public class Bid {
-    private String bidderId;
-    private double bidAmount;
-    private LocalDateTime bidTime;
+    private final String bidderId;
+    private final double bidAmount;
+    private final LocalDateTime bidTime;
 
     public Bid(String bidderId, double bidAmount) {
         this.bidderId = bidderId;

@@ -2,8 +2,6 @@
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 public class Auction {
 
@@ -151,79 +149,4 @@ public class Auction {
             System.out.println("-------------------");
         }
     }
-
-    // PARALLEL STREAM: Calculate total bid value
-    public double calculateTotalBidValueParallel() {
-
-        return getBidHistory()
-                .parallelStream()
-                .mapToDouble(Bid::getBidAmount)
-                .sum();
-    }
-
-    // PARALLEL STREAM: Calculate average bid
-    public double calculateAverageBidParallel() {
-
-        return getBidHistory()
-                .parallelStream()
-                .mapToDouble(Bid::getBidAmount)
-                .average()
-                .orElse(0.0);
-    }
-
-    // PARALLEL STREAM: Count bids from each bidder
-    public Map<String, Long> countBidsPerBidderParallel() {
-
-        return getBidHistory()
-                .parallelStream()
-                .collect(Collectors.groupingBy(
-                        Bid::getBidderId,
-                        Collectors.counting()
-                ));
-    }
-
-    // PARALLEL STREAM: Find highest bid from history
-    public Bid findHighestBidParallel() {
-
-        return getBidHistory()
-                .parallelStream()
-                .max((b1, b2) ->
-                        Double.compare(
-                                b1.getBidAmount(),
-                                b2.getBidAmount()
-                        )
-                )
-                .orElse(null);
-    }
-
-    // PERFORMANCE: Compare sequential and parallel processing
-    public void compareStreamPerformance() {
-
-        List<Bid> bids = getBidHistory();
-
-        long startSequential = System.nanoTime();
-
-        double sequentialTotal = bids.stream()
-                .mapToDouble(Bid::getBidAmount)
-                .sum();
-
-        long sequentialTime =
-                System.nanoTime() - startSequential;
-
-        long startParallel = System.nanoTime();
-
-        double parallelTotal = bids.parallelStream()
-                .mapToDouble(Bid::getBidAmount)
-                .sum();
-
-        long parallelTime =
-                System.nanoTime() - startParallel;
-
-        System.out.println("\n===== STREAM PERFORMANCE =====");
-        System.out.printf("Sequential Total: RM %,.2f%n", sequentialTotal);
-        System.out.printf("Parallel Total: RM %,.2f%n", parallelTotal);
-        System.out.println("Parallel Time: " + parallelTime + " ns");
-        System.out.println("Results Match: " + (sequentialTotal == parallelTotal));
-    }
-
 }

@@ -1,9 +1,9 @@
 public class Vehicle {
-    private String vehicleId;
-    private String brand;
-    private String model;
-    private int year;
-    private double startingPrice;
+    private final String vehicleId;
+    private final String brand;
+    private final String model;
+    private final int year;
+    private final double startingPrice;
 
     public Vehicle(String vehicleId, String brand, String model,
                    int year, double startingPrice) {
