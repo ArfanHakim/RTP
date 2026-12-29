@@ -1,4 +1,3 @@
-
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -33,7 +32,7 @@ public class BidderGUI extends JFrame {
         setTitle("Car Auction - Bidder Dashboard");
         setSize(820, 720);
         setMinimumSize(new Dimension(760, 650));
-        setLocation(730, 80);
+        setLocation(880, 50);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         getContentPane().setBackground(LIGHT_BACKGROUND);
@@ -310,32 +309,52 @@ public class BidderGUI extends JFrame {
 
             double amount = Double.parseDouble(amountText);
 
-            boolean accepted = auction.placeBid(bidderId, amount);
+            // Disable button temporarily while submitting on a worker thread
+            // so a stalled auction lock doesn't freeze the Swing EDT.
+            placeBidButton.setEnabled(false);
+            placeBidButton.setText("WAITING FOR LOCK...");
 
-            if (accepted) {
+            Thread bidThread = new Thread(() -> {
+                long startMs = System.currentTimeMillis();
+                System.out.println("[Manual-Bid] " + bidderId + " attempting to place RM " + amount + "...");
+                boolean accepted = auction.placeBid(bidderId, amount);
+                long waitedMs = System.currentTimeMillis() - startMs;
 
-                JOptionPane.showMessageDialog(
-                        this,
-                        "Your bid has been accepted!",
-                        "Bid Successful",
-                        JOptionPane.INFORMATION_MESSAGE
-                );
+                SwingUtilities.invokeLater(() -> {
+                    placeBidButton.setText("PLACE BID");
+                    if (auction.isDisplayOpen()) {
+                        placeBidButton.setEnabled(true);
+                    }
 
-                amountField.setText("");
+                    if (accepted) {
 
-            } else {
+                        JOptionPane.showMessageDialog(
+                                this,
+                                "Your bid has been accepted! (Lock wait: " + waitedMs + " ms)",
+                                "Bid Successful",
+                                JOptionPane.INFORMATION_MESSAGE
+                        );
 
-                JOptionPane.showMessageDialog(
-                        this,
-                        "Your bid was rejected.\n"
-                                + "The auction may be closed or your bid "
-                                + "is not higher than the current bid.",
-                        "Bid Rejected",
-                        JOptionPane.WARNING_MESSAGE
-                );
-            }
+                        amountField.setText("");
 
-            refreshDashboard();
+                    } else {
+
+                        JOptionPane.showMessageDialog(
+                                this,
+                                "Your bid was rejected.\n"
+                                        + "The auction may be closed or your bid "
+                                        + "is not higher than the current bid.",
+                                "Bid Rejected",
+                                JOptionPane.WARNING_MESSAGE
+                        );
+                    }
+
+                    refreshDashboard();
+                });
+            }, "Manual-Bid-" + bidderId);
+
+            bidThread.setDaemon(true);
+            bidThread.start();
 
         } catch (NumberFormatException ex) {
 
@@ -350,7 +369,7 @@ public class BidderGUI extends JFrame {
 
     private void startDemoBidders() {
 
-        if (!auction.isOpen()) {
+        if (!auction.isDisplayOpen()) {
 
             JOptionPane.showMessageDialog(
                     this,
@@ -362,24 +381,36 @@ public class BidderGUI extends JFrame {
             return;
         }
 
+        if (auction.isDemoRunning()) {
+            return;
+        }
+
         final int bidderCount = 100;
         Thread[] bidders = new Thread[bidderCount];
 
+        // Mark demo as running so AdminGUI enables the liveness buttons
+        auction.setDemoRunning(true);
+        demoButton.setEnabled(false);
+
         for (int i = 0; i < bidderCount; i++) {
             String name = String.format("BIDDER%03d", i + 1);
-            bidders[i] = new Thread(new Bidder(name, auction, 5));
+            boolean highPriority = (i < 10);
+            bidders[i] = new Thread(
+                    new Bidder(name, auction, 5, i + 1, highPriority),
+                    name
+            );
 
-            if (i < 10) {
+            if (highPriority) {
                 bidders[i].setPriority(Thread.MAX_PRIORITY);
-            }
-            else {
+            } else {
                 bidders[i].setPriority(Thread.MIN_PRIORITY);
             }
 
+            bidders[i].setDaemon(true);
             bidders[i].start();
         }
 
-        new Thread(() -> {
+        Thread watcher = new Thread(() -> {
             try {
                 for (Thread bidder : bidders) {
                     bidder.join();
@@ -388,14 +419,18 @@ public class BidderGUI extends JFrame {
                 Thread.currentThread().interrupt();
                 return;
             }
+            auction.setDemoRunning(false);
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
                     this,
-                    "Demo finished. Leader: " + auction.getHighestBidder()));
-        }).start();
+                    "Demo finished. Leader: " + auction.getDisplayHighestBidder()));
+        }, "Demo-Watcher");
+        watcher.setDaemon(true);
+        watcher.start();
 
         JOptionPane.showMessageDialog(
                 this,
-                bidderCount + " demo bidders have started!",
+                bidderCount + " demo bidders have started!\n"
+                        + "The liveness trigger buttons on AdminGUI are now unlocked.",
                 "Demo Started",
                 JOptionPane.INFORMATION_MESSAGE
         );
@@ -406,18 +441,25 @@ public class BidderGUI extends JFrame {
         highestBidLabel.setText(
                 String.format(
                         "RM %,.2f",
-                        auction.getHighestPrice()
+                        auction.getDisplayHighestPrice()
                 )
         );
 
         highestBidderLabel.setText(
-                auction.getHighestBidder()
+                auction.getDisplayHighestBidder()
         );
 
-        if (auction.isOpen()) {
+        String issue = auction.getActiveLivenessIssue();
 
-            statusLabel.setText("OPEN");
-            statusLabel.setForeground(GREEN);
+        if (auction.isDisplayOpen()) {
+
+            if (!"NONE".equals(issue)) {
+                statusLabel.setText("STALLED (" + issue + ")");
+                statusLabel.setForeground(new Color(220, 38, 38));
+            } else {
+                statusLabel.setText("OPEN");
+                statusLabel.setForeground(GREEN);
+            }
 
         } else {
 
@@ -428,10 +470,10 @@ public class BidderGUI extends JFrame {
             demoButton.setEnabled(false);
         }
 
-        // Update bidding history.
+        // Update bidding history using non-blocking snapshot
         StringBuilder history = new StringBuilder();
 
-        for (Bid bid : auction.getBidHistory()) {
+        for (Bid bid : auction.getDisplayBidHistory()) {
 
             history.append("Bidder: ")
                     .append(bid.getBidderId())

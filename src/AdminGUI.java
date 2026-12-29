@@ -1,4 +1,3 @@
-
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
@@ -12,10 +11,16 @@ public class AdminGUI extends JFrame {
     private JLabel highestBidderLabel;
     private JLabel statusLabel;
     private JLabel countdownLabel;
+    private JLabel livenessBadgeLabel;
 
     private JTextArea historyArea;
     private JButton closeAuctionButton;
     private JButton parallelAnalysisButton;
+
+    // Liveness problem trigger buttons (unlocked only after demo bidders start)
+    private JButton deadlockButton;
+    private JButton starvationButton;
+    private JButton livelockButton;
 
     private final Color NAVY = new Color(23, 37, 84);
     private final Color BLUE = new Color(37, 99, 235);
@@ -23,6 +28,10 @@ public class AdminGUI extends JFrame {
     private final Color DARK_TEXT = new Color(30, 41, 59);
     private final Color GREEN = new Color(21, 128, 61);
     private final Color RED = new Color(220, 38, 38);
+    private final Color DARK_RED = new Color(153, 27, 27);
+    private final Color AMBER = new Color(180, 83, 9);
+    private final Color PURPLE = new Color(109, 40, 217);
+    private final Color SLATE = new Color(100, 116, 139);
 
     public AdminGUI(Auction auction, AuctionTimer auctionTimer) {
 
@@ -30,9 +39,9 @@ public class AdminGUI extends JFrame {
         this.auctionTimer = auctionTimer;
 
         setTitle("Car Auction - Admin Dashboard");
-        setSize(820, 720);
-        setMinimumSize(new Dimension(760, 650));
-        setLocation(50, 80);
+        setSize(820, 790);
+        setMinimumSize(new Dimension(760, 700));
+        setLocation(50, 50);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         getContentPane().setBackground(LIGHT_BACKGROUND);
@@ -56,14 +65,14 @@ public class AdminGUI extends JFrame {
 
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(NAVY);
-        header.setBorder(new EmptyBorder(20, 25, 20, 25));
+        header.setBorder(new EmptyBorder(18, 25, 18, 25));
 
         JLabel title = new JLabel("CAR AUCTION - ADMIN");
         title.setFont(new Font("Segoe UI", Font.BOLD, 25));
         title.setForeground(Color.WHITE);
 
         JLabel subtitle = new JLabel(
-                "Monitor bidding activity and manage the auction"
+                "Start demo bidders first to unlock liveness triggers using those bidder threads"
         );
         subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         subtitle.setForeground(new Color(191, 219, 254));
@@ -74,7 +83,19 @@ public class AdminGUI extends JFrame {
         textPanel.add(title);
         textPanel.add(subtitle);
 
+        livenessBadgeLabel = new JLabel("WAITING FOR DEMO");
+        livenessBadgeLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        livenessBadgeLabel.setForeground(Color.WHITE);
+        livenessBadgeLabel.setOpaque(true);
+        livenessBadgeLabel.setBackground(SLATE);
+        livenessBadgeLabel.setBorder(new EmptyBorder(8, 12, 8, 12));
+
+        JPanel badgeWrapper = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 8));
+        badgeWrapper.setOpaque(false);
+        badgeWrapper.add(livenessBadgeLabel);
+
         header.add(textPanel, BorderLayout.WEST);
+        header.add(badgeWrapper, BorderLayout.EAST);
 
         return header;
     }
@@ -305,52 +326,74 @@ public class AdminGUI extends JFrame {
 
     private JPanel createBottomPanel() {
 
-        JPanel bottom = new JPanel(new BorderLayout());
+        JPanel bottom = new JPanel(new BorderLayout(0, 10));
         bottom.setBackground(LIGHT_BACKGROUND);
         bottom.setBorder(new EmptyBorder(5, 18, 18, 18));
 
-        closeAuctionButton = new JButton("CLOSE AUCTION");
-
-        closeAuctionButton.setFont(
-                new Font("Segoe UI", Font.BOLD, 16)
-        );
-
-        closeAuctionButton.setForeground(Color.WHITE);
-        closeAuctionButton.setBackground(RED);
-        closeAuctionButton.setFocusPainted(false);
-        closeAuctionButton.setBorder(
-                new EmptyBorder(14, 15, 14, 15)
-        );
-
-        closeAuctionButton.setCursor(
-                new Cursor(Cursor.HAND_CURSOR)
-        );
-
+        // Row 1: Normal Admin Controls
+        closeAuctionButton = createStyledButton("CLOSE AUCTION", RED, 15);
         closeAuctionButton.addActionListener(e -> closeAuction());
 
-        parallelAnalysisButton = new JButton("RUN PARALLEL ANALYSIS");
-        parallelAnalysisButton.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        parallelAnalysisButton.setForeground(Color.WHITE);
-        parallelAnalysisButton.setBackground(BLUE);
-        parallelAnalysisButton.setFocusPainted(false);
-        parallelAnalysisButton.setBorder(new EmptyBorder(14, 15, 14, 15));
-        parallelAnalysisButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        parallelAnalysisButton = createStyledButton("RUN PARALLEL ANALYSIS", BLUE, 15);
         parallelAnalysisButton.addActionListener(e -> runParallelAnalysis());
-        // Keep this button enabled even after the auction closes.
 
-        JPanel buttonPanel = new JPanel(new GridLayout(1, 2, 12, 0));
-        buttonPanel.setBackground(LIGHT_BACKGROUND);
-        buttonPanel.add(closeAuctionButton);
-        buttonPanel.add(parallelAnalysisButton);
+        JPanel mainButtonPanel = new JPanel(new GridLayout(1, 2, 12, 0));
+        mainButtonPanel.setBackground(LIGHT_BACKGROUND);
+        mainButtonPanel.add(closeAuctionButton);
+        mainButtonPanel.add(parallelAnalysisButton);
 
-        bottom.add(buttonPanel, BorderLayout.CENTER);
+        // Row 2: Liveness Problem Triggers (enabled only after demo bidders start)
+        JPanel livenessContainer = new JPanel(new BorderLayout(0, 6));
+        livenessContainer.setBackground(LIGHT_BACKGROUND);
+        livenessContainer.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(new Color(203, 213, 225)),
+                "LIVENESS TRIGGERS (REUSES DEMO BIDDER THREADS — START DEMO FIRST)"
+        ));
+
+        deadlockButton = createStyledButton("TRIGGER DEADLOCK", DARK_RED, 13);
+        deadlockButton.setEnabled(false);
+        deadlockButton.setToolTipText("Start Demo Bidders in BidderGUI first");
+        deadlockButton.addActionListener(e -> triggerDeadlock());
+
+        starvationButton = createStyledButton("TRIGGER STARVATION", AMBER, 13);
+        starvationButton.setEnabled(false);
+        starvationButton.setToolTipText("Start Demo Bidders in BidderGUI first");
+        starvationButton.addActionListener(e -> triggerStarvation());
+
+        livelockButton = createStyledButton("TRIGGER LIVELOCK", PURPLE, 13);
+        livelockButton.setEnabled(false);
+        livelockButton.setToolTipText("Start Demo Bidders in BidderGUI first");
+        livelockButton.addActionListener(e -> triggerLivelock());
+
+        JPanel livenessButtons = new JPanel(new GridLayout(1, 3, 10, 0));
+        livenessButtons.setBackground(LIGHT_BACKGROUND);
+        livenessButtons.setBorder(new EmptyBorder(4, 8, 8, 8));
+        livenessButtons.add(deadlockButton);
+        livenessButtons.add(starvationButton);
+        livenessButtons.add(livelockButton);
+
+        livenessContainer.add(livenessButtons, BorderLayout.CENTER);
+
+        bottom.add(mainButtonPanel, BorderLayout.NORTH);
+        bottom.add(livenessContainer, BorderLayout.SOUTH);
 
         return bottom;
     }
 
+    private JButton createStyledButton(String text, Color bg, int fontSize) {
+        JButton button = new JButton(text);
+        button.setFont(new Font("Segoe UI", Font.BOLD, fontSize));
+        button.setForeground(Color.WHITE);
+        button.setBackground(bg);
+        button.setFocusPainted(false);
+        button.setBorder(new EmptyBorder(12, 14, 12, 14));
+        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return button;
+    }
+
     private void closeAuction() {
 
-        if (!auction.isOpen()) {
+        if (!auction.isDisplayOpen()) {
 
             JOptionPane.showMessageDialog(
                     this,
@@ -371,54 +414,154 @@ public class AdminGUI extends JFrame {
         );
 
         if (choice == JOptionPane.YES_OPTION) {
+            if (auction.isDeadlockActive()) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Cannot close auction — DEADLOCK is holding the real auction locks.\n"
+                                + "Check the console to see the deadlocked demo bidder threads.",
+                        "Auction Stalled",
+                        JOptionPane.ERROR_MESSAGE
+                );
+                return;
+            }
 
-            auction.closeAuction();
-
-            refreshDashboard();
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Auction successfully closed!\n\n"
-                            + "Winner: " + auction.getHighestBidder()
-                            + "\nFinal Price: RM "
-                            + String.format(
-                            "%,.2f",
-                            auction.getHighestPrice()
-                    ),
-                    "Auction Result",
-                    JOptionPane.INFORMATION_MESSAGE
-            );
+            // Run on background thread so a stalled lock won't freeze the Swing EDT
+            new Thread(() -> {
+                auction.closeAuction();
+                SwingUtilities.invokeLater(() -> {
+                    refreshDashboard();
+                    JOptionPane.showMessageDialog(
+                            this,
+                            "Auction successfully closed!\n\n"
+                                    + "Winner: " + auction.getDisplayHighestBidder()
+                                    + "\nFinal Price: RM "
+                                    + String.format("%,.2f", auction.getDisplayHighestPrice()),
+                            "Auction Result",
+                            JOptionPane.INFORMATION_MESSAGE
+                    );
+                });
+            }, "Admin-CloseAuction").start();
         }
     }
 
     private void runParallelAnalysis() {
 
-        System.out.println("\n===== PARALLEL STREAM ANALYSIS =====");
-
-        System.out.println("Total Bid Value: RM " +
-                auction.calculateTotalBidValueParallel());
-
-        System.out.println("Average Bid: RM " +
-                auction.calculateAverageBidParallel());
-
-        System.out.println("Bids Per Bidder: " +
-                auction.countBidsPerBidderParallel());
-
-        Bid highest = auction.findHighestBidParallel();
-
-        if (highest != null) {
-            highest.displayBid();
-        } else {
-            System.out.println("No bids available to analyse.");
+        if (auction.isDeadlockActive()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Parallel analysis stalled — historyLock is held by DEADLOCK.",
+                    "Auction Stalled",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            return;
         }
 
-        auction.compareStreamPerformance();
+        new Thread(() -> {
+            System.out.println("\n===== PARALLEL STREAM ANALYSIS =====");
+
+            System.out.println("Total Bid Value: RM " +
+                    auction.calculateTotalBidValueParallel());
+
+            System.out.println("Average Bid: RM " +
+                    auction.calculateAverageBidParallel());
+
+            System.out.println("Bids Per Bidder: " +
+                    auction.countBidsPerBidderParallel());
+
+            Bid highest = auction.findHighestBidParallel();
+
+            if (highest != null) {
+                highest.displayBid();
+            } else {
+                System.out.println("No bids available to analyse.");
+            }
+
+            auction.compareStreamPerformance();
+
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(
+                    this,
+                    "Parallel stream analysis completed.\nCheck the Java console for the results.",
+                    "Analysis Complete",
+                    JOptionPane.INFORMATION_MESSAGE
+            ));
+        }, "Admin-ParallelAnalysis").start();
+    }
+
+    private void triggerDeadlock() {
+        if (!auction.triggerDeadlock()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Start Demo Bidders in BidderGUI first before triggering deadlock.",
+                    "Demo Not Started",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        refreshDashboard();
 
         JOptionPane.showMessageDialog(
                 this,
-                "Parallel stream analysis completed.\nCheck the Java console for the results.",
-                "Analysis Complete",
-                JOptionPane.INFORMATION_MESSAGE
+                "DEADLOCK mode enabled using the existing demo bidder threads!\n\n"
+                        + "• No extra threads were created.\n"
+                        + "• The next odd demo bidder will hold auctionLock and wait for historyLock.\n"
+                        + "• The next even demo bidder will hold historyLock and wait for auctionLock.\n"
+                        + "• The remaining demo bidders, manual bids, and timer will stall behind them.\n"
+                        + "• Check the Java console for logs. Restart the app to reset.",
+                "Deadlock Triggered",
+                JOptionPane.ERROR_MESSAGE
+        );
+    }
+
+    private void triggerStarvation() {
+        if (!auction.triggerStarvation()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Start Demo Bidders in BidderGUI first before triggering starvation.",
+                    "Demo Not Started",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        refreshDashboard();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "STARVATION mode enabled using the existing demo bidder threads!\n\n"
+                        + "• No extra threads were created.\n"
+                        + "• Auction lock switched to UNFAIR mode (fair=false).\n"
+                        + "• Existing MAX_PRIORITY bidders (BIDDER001-010) skip sleep and hog the lock.\n"
+                        + "• Existing MIN_PRIORITY bidders (BIDDER011-100) and manual bids get starved.\n"
+                        + "• Check the Java console for greedy holds vs. victim wait times.",
+                "Starvation Triggered",
+                JOptionPane.WARNING_MESSAGE
+        );
+    }
+
+    private void triggerLivelock() {
+        if (!auction.triggerLivelock()) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Start Demo Bidders in BidderGUI first before triggering livelock.",
+                    "Demo Not Started",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        refreshDashboard();
+
+        JOptionPane.showMessageDialog(
+                this,
+                "LIVELOCK mode enabled using the existing demo bidder threads!\n\n"
+                        + "• No extra threads were created.\n"
+                        + "• Existing odd/even demo bidders now use tryLock(), detect conflict,\n"
+                        + "  politely release their lock, yield, and retry forever.\n"
+                        + "• Threads stay active without making bidding progress.\n"
+                        + "• Check the Java console for retry logs.",
+                "Livelock Triggered",
+                JOptionPane.WARNING_MESSAGE
         );
     }
 
@@ -427,18 +570,53 @@ public class AdminGUI extends JFrame {
         highestBidLabel.setText(
                 String.format(
                         "RM %,.2f",
-                        auction.getHighestPrice()
+                        auction.getDisplayHighestPrice()
                 )
         );
 
         highestBidderLabel.setText(
-                auction.getHighestBidder()
+                auction.getDisplayHighestBidder()
         );
 
-        if (auction.isOpen()) {
+        String issue = auction.getActiveLivenessIssue();
+        boolean demoRunning = auction.isDemoRunning();
+        boolean isOpen = auction.isDisplayOpen();
 
-            statusLabel.setText("OPEN");
-            statusLabel.setForeground(GREEN);
+        // Enable liveness buttons only while demo bidders are running and no issue is active
+        boolean canTrigger = demoRunning && isOpen && "NONE".equals(issue);
+        deadlockButton.setEnabled(canTrigger);
+        starvationButton.setEnabled(canTrigger);
+        livelockButton.setEnabled(canTrigger);
+
+        if ("DEADLOCK".equals(issue)) {
+            livenessBadgeLabel.setText("STALLED: DEADLOCK");
+            livenessBadgeLabel.setBackground(DARK_RED);
+        } else if ("STARVATION".equals(issue)) {
+            livenessBadgeLabel.setText("STALLED: STARVATION");
+            livenessBadgeLabel.setBackground(AMBER);
+        } else if ("LIVELOCK".equals(issue)) {
+            livenessBadgeLabel.setText("STALLED: LIVELOCK");
+            livenessBadgeLabel.setBackground(PURPLE);
+        } else if (demoRunning) {
+            livenessBadgeLabel.setText("DEMO ACTIVE: READY");
+            livenessBadgeLabel.setBackground(GREEN);
+        } else {
+            livenessBadgeLabel.setText("WAITING FOR DEMO");
+            livenessBadgeLabel.setBackground(SLATE);
+        }
+
+        if (isOpen) {
+
+            if ("DEADLOCK".equals(issue)) {
+                statusLabel.setText("STALLED (DEADLOCK)");
+                statusLabel.setForeground(DARK_RED);
+            } else if (!"NONE".equals(issue)) {
+                statusLabel.setText("STALLED (" + issue + ")");
+                statusLabel.setForeground(RED);
+            } else {
+                statusLabel.setText("OPEN");
+                statusLabel.setForeground(GREEN);
+            }
             closeAuctionButton.setEnabled(true);
 
         } else {
@@ -448,10 +626,10 @@ public class AdminGUI extends JFrame {
             closeAuctionButton.setEnabled(false);
         }
 
-        // Update bidding history.
+        // Update bidding history using non-blocking snapshot
         StringBuilder history = new StringBuilder();
 
-        for (Bid bid : auction.getBidHistory()) {
+        for (Bid bid : auction.getDisplayBidHistory()) {
 
             history.append("Bidder: ")
                     .append(bid.getBidderId())
