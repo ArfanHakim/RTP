@@ -2,172 +2,142 @@
 
 # Car Auction System
 
-A Java-based car auction application developed using Java Swing. The system allows an administrator to monitor and manage an auction while bidders compete by placing bids. It also demonstrates multithreading through concurrent demo bidders and an automatic auction countdown.
+A Java-based car auction application developed using Java Swing. The system allows an administrator to monitor and manage an auction while bidders compete by placing bids. It demonstrates multithreading, lock synchronization, Java parallel streams, and real liveness problems (deadlock, starvation, and livelock) using concurrent demo bidder threads and an automatic auction countdown.
 
 ## 1. Project Overview
 
-The Car Auction System provides two graphical user interfaces:
+The Car Auction System provides two graphical user interfaces that share the same `Auction` and `AuctionTimer` instances:
 
-- **Admin Dashboard** – Allows the administrator to monitor auction information, view bidding history, and close the auction.
-- **Bidder Dashboard** – Allows bidders to submit bids manually or simulate multiple bidders running concurrently.
+- **Admin Dashboard (`AdminGUI`)** – Monitors live auction data, views bidding history, closes the auction manually, runs parallel stream analysis, and triggers intentional liveness problems using the active demo bidder threads.
+- **Bidder Dashboard (`BidderGUI`)** – Allows bidders to submit bids manually or launch 100 concurrent demo bidder threads.
 
-Both dashboards share the same Auction object, ensuring that auction information is synchronized and updated in real time.
+Both dashboards periodically refresh using non-blocking volatile display snapshots so the Swing UI remains responsive even when the real auction locks stall during a liveness demo.
 
-## 2. What Has Changed
+## 2. Key Features
 
-The application has been enhanced with a graphical user interface and additional auction management features.
+### GUI & Monitoring
 
-### GUI Improvements
+- Separate **Admin** and **Bidder** Java Swing dashboards.
+- Vehicle information panel with a Toyota Camry image (`src/images/camry.png`).
+- Real-time highest bid, highest bidder, auction status, and countdown displays.
+- Scrollable live bidding history on both dashboards.
+- Live system status badge on `AdminGUI` (`WAITING FOR DEMO`, `DEMO ACTIVE: READY`, `STALLED: DEADLOCK`, `STALLED: STARVATION`, `STALLED: LIVELOCK`).
 
-- Replaced console-based interaction with Java Swing dashboards.
-- Added separate Admin and Bidder dashboards.
-- Improved the GUI appearance using different colours, panels, borders, and readable fonts.
-- Added vehicle information to the Admin Dashboard.
-- Added a Toyota Camry image to the vehicle information panel.
-- Added highest bid, highest bidder, and auction status displays.
-- Added a live bidding history section.
-- Added scrollable bidding history to prevent numerous bids from pushing the interface buttons out of view.
-- Added manual bid input fields and action buttons.
+### Auction & Analysis Features
 
-### Auction Features
+- 60-second countdown timer (`AuctionTimer`) running in its own thread with automatic closure when time reaches zero.
+- Manual auction closure via **CLOSE AUCTION** on `AdminGUI`.
+- **100 concurrent demo bidders** (`BIDDER001`–`BIDDER100`) launched from `BidderGUI`:
+  - `BIDDER001`–`BIDDER010` run at `Thread.MAX_PRIORITY`.
+  - `BIDDER011`–`BIDDER100` run at `Thread.MIN_PRIORITY`.
+- **RUN PARALLEL ANALYSIS** button on `AdminGUI` (available even after the auction closes) that executes Java parallel stream calculations and compares sequential vs. parallel performance in the console:
+  - Total bid value
+  - Average bid amount
+  - Bid count per bidder
+  - Highest bid
+  - Sequential vs. parallel execution time (in nanoseconds)
 
-- Added a countdown timer with a default duration of 60 seconds.
-- Displayed the countdown on both dashboards.
-- Implemented automatic auction closure when the countdown reaches zero.
-- Added an administrator option to close the auction manually.
-- Added a demo bidding feature that starts three concurrent bidder threads.
-- Updated dashboard information periodically to reflect bidding activity.
-- Prevented further bidding after the auction is closed.
+### Intentional Liveness Problem Triggers
 
-## 3. Files Modified and Added
+`AdminGUI` includes three separate buttons that stall the **actual auction locks** by reusing the **existing demo bidder threads** (no extra liveness threads are spawned):
+
+- **TRIGGER DEADLOCK** – Enables deadlock mode. The next odd and even demo bidders acquire `activeAuctionLock` and `historyLock` in opposite order using a `CountDownLatch(2)`, causing a permanent deadlock that blocks the remaining demo bidders, manual bids, and `AuctionTimer`.
+- **TRIGGER STARVATION** – Switches `activeAuctionLock` from fair (`ReentrantLock(true)`) to unfair (`ReentrantLock(false)`). Existing `MAX_PRIORITY` demo bidders (`BIDDER001`–`BIDDER010`) skip their sleep interval and continuously hold the lock, starving `MIN_PRIORITY` bidders (`BIDDER011`–`BIDDER100`) and delaying manual bids.
+- **TRIGGER LIVELOCK** – Existing odd and even demo bidders switch to `tryLock()` on both real locks. When they detect contention, they politely release the lock they hold, yield, and retry repeatedly without placing bids.
+
+All three buttons stay **disabled** until **START DEMO BIDDERS** is clicked in `BidderGUI`.
+
+## 3. Project Files
 
 | File | Status | Description |
 |---|---|---|
-| `Vehicle.java` | Existing | Stores vehicle information such as ID, brand, model, year, and starting price. |
+| `Vehicle.java` | Existing | Stores vehicle ID, brand, model, year, and starting price. |
 | `Bid.java` | Existing | Stores bidder ID, bid amount, and bid timestamp. |
-| `Bidder.java` | Existing | Implements Runnable to simulate concurrent bidders. |
-| `Auction.java` | Existing | Manages bidding operations, highest bid, bid history, and auction status. |
-| `AuctionTimer.java` | Added | Manages the countdown and automatically closes the auction when time expires. |
-| `AdminGUI.java` | Added / Modified | Provides the administrator dashboard and auction management functions. |
-| `BidderGUI.java` | Added / Modified | Provides the bidder dashboard, manual bidding, and demo bidder controls. |
-| `Main.java` | Modified | Initializes the vehicle, auction, countdown timer, and both GUI dashboards. |
+| `Bidder.java` | Modified | Implements `Runnable` for demo bidders; switches between normal bidding and `DEADLOCK`, `STARVATION`, or `LIVELOCK` behavior on mode change. |
+| `Auction.java` | Modified | Manages shared auction state with two real locks (`activeAuctionLock` + `historyLock`), unfair lock mode, non-blocking UI snapshot getters, parallel stream analytics, and liveness mode triggers. |
+| `AuctionTimer.java` | Existing | Runs a 60-second countdown thread and automatically closes the auction when time expires. |
+| `AdminGUI.java` | Modified | Admin dashboard with vehicle details, live history, **CLOSE AUCTION**, **RUN PARALLEL ANALYSIS**, status badge, and gated liveness trigger buttons. |
+| `BidderGUI.java` | Modified | Bidder dashboard with manual bidding (background worker thread), **START DEMO BIDDERS** (100 threads), and non-blocking dashboard updates. |
+| `Main.java` | Existing | Entry point that initializes the vehicle, auction, timer thread, and both dashboards. |
 
-**Note:** The four original Java classes (`Vehicle`, `Bid`, `Bidder`, and `Auction`) remain the foundation of the application. The GUI and timer features extend the existing system.
 
-## 4. GUI Application Flow
+## 4. Application Flow
 
-### 4.1 Application Initialization
+### 4.1 Initialization
 
-When `Main.java` is executed:
+When `Main.java` runs:
 
-1. A vehicle object is created with its details.
-2. An Auction object is initialized using the vehicle.
-3. An AuctionTimer object is created with a 60-second duration.
-4. A separate thread starts the countdown timer.
-5. The Admin Dashboard and Bidder Dashboard are displayed.
-6. Both dashboards use the same Auction and AuctionTimer objects.
+1. A `Vehicle` object (`Toyota Camry`, 2022, starting price RM 50,000.00) is created.
+2. An `Auction` object is initialized with both real locks (`fairAuctionLock` active by default, plus `historyLock`).
+3. An `AuctionTimer` starts a 60-second countdown in a separate thread.
+4. Both `AdminGUI` and `BidderGUI` open, sharing the same `Auction` and `AuctionTimer` objects.
 
 ### 4.2 Admin Dashboard
 
 The administrator can:
 
-1. View vehicle information and its image.
-2. Monitor the current highest bid.
-3. View the highest bidder.
-4. Monitor the auction status.
-5. View the remaining auction time.
-6. Monitor live bidding history.
-7. Manually close the auction.
-
-When the administrator closes the auction, the system updates its status to CLOSED and prevents additional bids.
+1. View vehicle details, image, highest bid, highest bidder, auction status, and time remaining.
+2. Monitor the scrollable live bidding history.
+3. Click **CLOSE AUCTION** to manually close the auction (executed on a background thread so a deadlocked lock does not freeze the window).
+4. Click **RUN PARALLEL ANALYSIS** to print parallel stream statistics and sequential-vs-parallel timing to the console.
+5. Once demo bidders are running in `BidderGUI`, click **TRIGGER DEADLOCK**, **TRIGGER STARVATION**, or **TRIGGER LIVELOCK** to stall the live auction using those existing bidder threads.
 
 ### 4.3 Bidder Dashboard
 
 Bidders can:
 
-1. Enter their bidder ID.
-2. Enter their desired bid amount.
-3. Click **PLACE BID** to submit a bid.
-4. Receive a message indicating whether the bid was accepted or rejected.
-5. View the current highest bid and bidder.
-6. Monitor the remaining auction time.
-7. View the bidding history.
+1. Enter a Bidder ID and Bid Amount (RM) and click **PLACE BID** (submitted on a background thread so lock stalls report waiting state instead of freezing the UI).
+2. Click **START DEMO BIDDERS** to start 100 concurrent `Bidder` daemon threads (`BIDDER001`–`BIDDER010` at `MAX_PRIORITY`, `BIDDER011`–`BIDDER100` at `MIN_PRIORITY`), which sets `demoRunning = true` and unlocks the liveness buttons on `AdminGUI`.
+3. View real-time highest bid, leader, status (`OPEN`, `STALLED (<ISSUE>)`, or `CLOSED`), countdown, and bidding history.
 
-A bid is accepted only when the auction is open and the submitted amount is higher than the current highest bid.
+### 4.4 Auction Closure
 
-### 4.4 Demo Bidders
+The auction closes in either of two ways:
 
-The **START DEMO BIDDERS** button simulates multiple bidders using Java threads.
+- **Manual Closure** – Admin clicks **CLOSE AUCTION** and confirms.
+- **Automatic Closure** – `AuctionTimer` reaches `00:00` and calls `auction.closeAuction()`.
 
-When clicked:
+Once closed, further bids are rejected, bidder controls are disabled, and the final winner and price remain displayed. *(If a deadlock is active, `closeAuction()` and the timer also stall until the application is restarted.)*
 
-1. Three bidder objects are created.
-2. Each bidder is assigned a unique bidder ID.
-3. Each bidder runs independently in its own thread.
-4. Each bidder attempts to submit five bids.
-5. Random delays and bid increments simulate concurrent bidding activity.
-6. The Auction class manages access to shared auction data using `ReentrantLock`.
-
-The bidding history is updated automatically on both dashboards.
-
-### 4.5 Auction Closure
-
-The auction can close in two ways:
-
-**Manual Closure**
-- The administrator clicks CLOSE AUCTION.
-- A confirmation message is displayed.
-- Once confirmed, the auction is closed.
-
-**Automatic Closure**
-- The countdown timer runs in a separate thread.
-- The remaining time decreases every second.
-- When the timer reaches zero, the auction closes automatically.
-
-After closure:
-- Auction status changes to CLOSED.
-- Further bids are rejected.
-- The winner is the bidder with the highest accepted bid.
-- The final bid amount remains displayed.
-
-## 5. GUI Flow Diagram
+## 5. System Flow Diagram
 
 ```mermaid
 flowchart TD
     A([Run Main.java]) --> B[Create Vehicle]
     B --> C[Initialize Auction]
-    C --> D[Start Auction Timer]
-    D --> E[Display Admin and Bidder Dashboards]
+    C --> D[Start AuctionTimer Thread]
+    D --> E[Display AdminGUI and BidderGUI]
 
-    E --> F[Admin Dashboard]
-    E --> G[Bidder Dashboard]
+    E --> F[AdminGUI]
+    E --> G[BidderGUI]
 
-    F --> H[Monitor Auction]
-    F --> I[Close Auction Manually]
+    G --> H[Place Manual Bid]
+    G --> I[Start 100 Demo Bidders]
+    I --> J[Set demoRunning = true]
+    J --> K[Unlock Liveness Buttons on AdminGUI]
 
-    G --> J[Enter Bid Details]
-    G --> K[Start Demo Bidders]
+    K --> L{Liveness Trigger Clicked?}
+    L -->|None| M[Normal Bidding Loop]
+    L -->|Deadlock| N[Opposite Lock Order on Real Locks]
+    L -->|Starvation| O[Unfair Lock + MAX_PRIORITY Hogs]
+    L -->|Livelock| P[tryLock Conflict + Polite Retry]
 
-    J --> L[Submit Bid]
-    K --> M[Start Concurrent Bidder Threads]
+    H --> Q{Auction Open and Higher Bid?}
+    M --> Q
+    Q -->|Yes| R[Update Highest Bid and History]
+    Q -->|No| S[Reject Bid]
 
-    L --> N{Auction Open and Bid Higher?}
-    M --> N
+    N --> T[Auction Stalled - Restart to Reset]
+    O --> T
+    P --> T
 
-    N -->|Yes| O[Update Highest Bid and History]
-    N -->|No| P[Reject Bid]
+    F --> U[Run Parallel Analysis]
+    F --> V[Close Auction Manually]
+    D --> W{Timer Reaches 0?}
+    V --> X[Close Auction]
+    W -->|Yes| X
 
-    O --> H
-    O --> G
-    P --> G
-
-    H --> Q{Time Expired or Admin Closes?}
-    I --> R[Close Auction]
-    Q -->|Yes| R
-    Q -->|No| H
-
-    R --> S[Display Final Auction Result]
-    S --> T([Auction Ended])
+    X --> Y([Auction Ended])
 ```
 
 ## 6. Project Structure
@@ -186,45 +156,33 @@ CarAuctionSystem/
 │   ├── AuctionTimer.java
 │   ├── AdminGUI.java
 │   ├── BidderGUI.java
+│   ├── LivenessDemo.java
 │   └── Main.java
 │
 └── README.md
 ```
 
-## 7. How to Run the Application
+## 7. How to Run
 
 ### Requirements
 
-- Java Development Kit (JDK)
-- IntelliJ IDEA or another Java IDE
+- **Java Development Kit (JDK 9+)** *(required for `Thread.onSpinWait()` in `Auction.java`)*
+- IntelliJ IDEA or any Java IDE (or command line `javac` / `java`)
 - Java Swing (included in standard JDK)
 
-### Running Instructions
+### Running the Main Application
 
-1. Open the project in IntelliJ IDEA.
-2. Ensure all Java files are inside the same source directory.
-3. Ensure `camry.png` is inside `src/images/`.
-4. Verify that all required Java classes are available.
-5. Open `Main.java`.
-6. Run the `main()` method.
-7. Both Admin and Bidder dashboards should appear.
+1. Open the project in IntelliJ IDEA (or your IDE).
+2. Ensure all `.java` files are in the same source folder and `camry.png` is at `src/images/camry.png`.
+3. Run `Main.java` to open both `AdminGUI` and `BidderGUI`.
+4. To test liveness problems:
+   - Click **START DEMO BIDDERS** on `BidderGUI` first.
+   - Wait for `AdminGUI`'s badge to turn **DEMO ACTIVE: READY**.
+   - Click **TRIGGER DEADLOCK**, **TRIGGER STARVATION**, or **TRIGGER LIVELOCK** on `AdminGUI` and watch both the dashboards and the Java console.
 
-**Important:** Run `Main.java` only. It initializes the complete application.
+## 8. Concurrency & Synchronization Notes
 
-## 8. Concurrency and Synchronization
-
-The application demonstrates Java concurrency through multiple bidder threads and a separate countdown thread.
-
-The `Bidder` class implements `Runnable`, allowing multiple bidder instances to execute concurrently.
-
-The `Auction` class uses `ReentrantLock` to protect shared auction data during bid submission. This prevents multiple threads from updating the highest bid simultaneously without synchronization.
-
-The countdown operates independently from the GUI, while Swing timers periodically refresh the dashboard components.
-
-## 9. Summary
-
-The Car Auction System has been enhanced from a basic Java auction implementation into a GUI-based application.
-
-The improvements include separate administrator and bidder dashboards, real-time auction information, concurrent demo bidders, a countdown timer, automatic auction closure, and a scrollable bidding history.
-
-The application demonstrates object-oriented programming, multithreading, synchronization, and Java Swing GUI development.
+- **Dual real locks:** `Auction` protects price/leader/status with `activeAuctionLock` (fair by default, switched to unfair for starvation) and bid history with `historyLock`. Normal code always acquires locks in the order `activeAuctionLock` → `historyLock`.
+- **Non-blocking GUI updates:** `AdminGUI` and `BidderGUI` refresh every 300 ms using `volatile` display snapshot getters (`getDisplayHighestPrice()`, `getDisplayHighestBidder()`, `isDisplayOpen()`, `getDisplayBidHistory()`) so the Swing Event Dispatch Thread (EDT) stays responsive and visibly reports stalled states instead of freezing.
+- **Background UI actions:** Manual bidding, closing the auction, and running parallel analysis run on background threads so blocked locks do not lock up the UI.
+- **Daemon threads:** Demo bidder threads and the watcher thread are marked as daemon threads so closing the application windows exits cleanly even during a deadlock.
