@@ -156,7 +156,6 @@ CarAuctionSystem/
 │   ├── AuctionTimer.java
 │   ├── AdminGUI.java
 │   ├── BidderGUI.java
-│   ├── LivenessDemo.java
 │   └── Main.java
 │
 └── README.md
