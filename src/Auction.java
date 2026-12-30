@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
 
 public class Auction {
 
+    // Longest time a normal bid waits for the auction lock
+    private static final long BID_LOCK_TIMEOUT_MS = 200;
+
     private final Vehicle vehicle;
     private double highestPrice;
     private String highestBidder;
@@ -113,11 +116,33 @@ public class Auction {
         return livelockActive.get();
     }
 
+    // Normal bidding gives up after BID_LOCK_TIMEOUT_MS instead of waiting forever.
+    // During a liveness demo it blocks, so the stall stays visible.
+    private boolean acquireForBid(ReentrantLock lock) {
+
+        if (!"NONE".equals(activeLivenessIssue)) {
+            lock.lock();
+            return true;
+        }
+
+        try {
+            return lock.tryLock(BID_LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
     // Place bid safely (acquires activeAuctionLock -> historyLock)
     public boolean placeBid(Bid bid) {
 
         ReentrantLock lock = activeAuctionLock;
-        lock.lock();
+
+        if (!acquireForBid(lock)) {
+            System.out.println("Bid not placed: auction lock busy or thread interrupted ("
+                    + bid.getBidderId() + ").");
+            return false;
+        }
 
         try {
 

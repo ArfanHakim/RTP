@@ -342,8 +342,9 @@ public class BidderGUI extends JFrame {
                         JOptionPane.showMessageDialog(
                                 this,
                                 "Your bid was rejected.\n"
-                                        + "The auction may be closed or your bid "
-                                        + "is not higher than the current bid.",
+                                        + "The auction may be closed, your bid may not be\n"
+                                        + "higher than the current bid, or the system "
+                                        + "is busy (try again).",
                                 "Bid Rejected",
                                 JOptionPane.WARNING_MESSAGE
                         );

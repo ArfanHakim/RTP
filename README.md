@@ -182,6 +182,7 @@ CarAuctionSystem/
 ## 8. Concurrency & Synchronization Notes
 
 - **Dual real locks:** `Auction` protects price/leader/status with `activeAuctionLock` (fair by default, switched to unfair for starvation) and bid history with `historyLock`. Normal code always acquires locks in the order `activeAuctionLock` → `historyLock`.
+- **Timed bid lock:** In normal mode, `placeBid()` uses `tryLock(200 ms)` and rejects the bid if the auction lock is still busy. While a liveness demo is active it uses a blocking `lock()` so the stall remains visible.
 - **Non-blocking GUI updates:** `AdminGUI` and `BidderGUI` refresh every 300 ms using `volatile` display snapshot getters (`getDisplayHighestPrice()`, `getDisplayHighestBidder()`, `isDisplayOpen()`, `getDisplayBidHistory()`) so the Swing Event Dispatch Thread (EDT) stays responsive and visibly reports stalled states instead of freezing.
 - **Background UI actions:** Manual bidding, closing the auction, and running parallel analysis run on background threads so blocked locks do not lock up the UI.
 - **Daemon threads:** Demo bidder threads and the watcher thread are marked as daemon threads so closing the application windows exits cleanly even during a deadlock.
