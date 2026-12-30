@@ -42,6 +42,7 @@ public class Auction {
 
     // Deadlock coordination used directly by the existing Bidder demo threads
     private final CountDownLatch deadlockLatch = new CountDownLatch(2);
+    private final CountDownLatch oddHoldsAuctionLock = new CountDownLatch(1);
     private final AtomicBoolean oddDeadlockClaimed = new AtomicBoolean(false);
     private final AtomicBoolean evenDeadlockClaimed = new AtomicBoolean(false);
 
@@ -373,6 +374,7 @@ public class Auction {
             lockA.lock();
             try {
                 System.out.println("[DEADLOCK][" + bidderName + "] Acquired auctionLock.");
+                oddHoldsAuctionLock.countDown();
                 deadlockLatch.countDown();
                 deadlockLatch.await();
 
@@ -392,6 +394,14 @@ public class Auction {
         }
 
         if (bidderIndex % 2 == 0 && evenDeadlockClaimed.compareAndSet(false, true)) {
+            // Take historyLock only after the odd bidder holds auctionLock. Otherwise
+            // another bidder could hold auctionLock and block the odd bidder.
+            try {
+                oddHoldsAuctionLock.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
             lockB.lock();
             try {
                 System.out.println("[DEADLOCK][" + bidderName + "] Acquired historyLock.");
